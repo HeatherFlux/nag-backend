@@ -1,6 +1,7 @@
 {
   "name": "nag-backend",
   "version": "0.1.0",
+  "license": "SEE LICENSE IN LICENSE",
   "private": true,
   "type": "module",
   "description": "Self-hostable NAG backend: escalating nag sessions until a sensor or integration proves a task was done.",

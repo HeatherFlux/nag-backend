@@ -1,0 +1,18 @@
+Documentation and design material in this repository (README files,
+ARCHITECTURE.md, SUMMARY.md, DECISIONS.md, diagrams, and any hardware or
+3D-printable design files) is licensed under the Creative Commons
+Attribution-NonCommercial-ShareAlike 4.0 International License (CC BY-NC-SA 4.0).
+
+To view a copy of this license, visit:
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+Full legal code:
+https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+You are free to share and adapt this material for non-commercial purposes,
+under these terms: attribution (give appropriate credit, link to the license,
+indicate if changes were made); NonCommercial (no commercial use); ShareAlike
+(distribute contributions under the same license). No additional restrictions.
+
+Source code in this repository is NOT covered by this notice; it is licensed
+under the PolyForm Noncommercial License 1.0.0 (see LICENSE).

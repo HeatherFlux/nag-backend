@@ -4,7 +4,12 @@ Self-hostable NAG service. NAG pesters a person with notifications that arrive f
 (a NAG puck) or any integration **proves** they did a thing. This service owns the data, the HTTP API
 (`openapi.json`, served at `/openapi.json`), and the escalation engine.
 
-> **License: to be decided by the owner.** No license has been chosen yet; until one is added, all rights are reserved.
+## License
+
+- **Code** (source, firmware, scripts, config) is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+- **Documentation and design files** (READMEs, ARCHITECTURE.md, SUMMARY.md, DECISIONS.md, diagrams, hardware/3D-printable designs) are licensed under [CC BY-NC-SA 4.0](LICENSE-docs).
+
+You may use, study, remix and share this for non-commercial purposes. Commercial use is not permitted: you may not sell it or build a commercial product from it. To ask about anything else, contact the repository owner.
 
 * Node ≥ 24 (uses the built-in `node:sqlite`), TypeScript, Fastify, zod. One SQLite file for storage.
 * No SMS is built in. Notifications are pluggable: `push` (Expo → APNs/FCM), `webhook`, or your own – see [docs/CHANNELS.md](docs/CHANNELS.md).
