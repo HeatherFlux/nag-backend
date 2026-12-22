@@ -1,0 +1,4064 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "NAG API",
+    "version": "1.0.0",
+    "description": "NAG pesters a person with escalating notifications until a sensor (or an integration) proves they did a thing.\n\nAll resources live under `/v1`. Lists are `{data: [...]}`. Errors are `{error: {code, message, details?}}`. Timestamps are ISO-8601 UTC."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8787"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Account token from POST /v1/accounts, /v1/auth/token or /v1/api-keys."
+      },
+      "deviceToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Per-device token returned once by POST /v1/devices."
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {}
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "NagEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "nag.started",
+              "nag.escalated",
+              "nag.resolved",
+              "nag.expired",
+              "proof.received",
+              "device.offline"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "description": "ISO-8601 UTC timestamp"
+          },
+          "account_id": {
+            "type": "string"
+          },
+          "data": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "created_at",
+          "account_id",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "NagNotification": {
+        "type": "object",
+        "description": "Payload given to notification channels (webhook channel wraps it as {type:\"nag.notification\", notification}).",
+        "properties": {
+          "session_id": {
+            "type": "string"
+          },
+          "schedule_id": {
+            "type": "string"
+          },
+          "schedule_name": {
+            "type": "string"
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "item_name": {
+            "type": "string"
+          },
+          "due_at": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "health",
+        "tags": [
+          "meta"
+        ],
+        "summary": "Liveness check",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "time": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "time"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/accounts": {
+      "post": {
+        "operationId": "createAccount",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Register an account",
+        "description": "Returns the account and a bearer token.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "account": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "description": "ISO-8601 UTC timestamp"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "email",
+                        "created_at"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "token": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "account",
+                    "token"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/auth/token": {
+      "post": {
+        "operationId": "login",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Sign in (email + password) and get a bearer token",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "email",
+                  "password"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string",
+                      "description": "Bearer token. Shown once."
+                    }
+                  },
+                  "required": [
+                    "token"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/account": {
+      "get": {
+        "operationId": "getAccount",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Current account",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "email",
+                    "created_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/api-keys": {
+      "get": {
+        "operationId": "listApiKeys",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "List API keys",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "description": "ISO-8601 UTC timestamp"
+                          },
+                          "last_used_at": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "ISO-8601 UTC timestamp"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "created_at",
+                          "last_used_at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createApiKey",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Create an API key for an integration",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    },
+                    "last_used_at": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO-8601 UTC timestamp"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "token": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "created_at",
+                    "last_used_at",
+                    "token"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/api-keys/{id}": {
+      "delete": {
+        "operationId": "deleteApiKey",
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Revoke an API key",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/items": {
+      "get": {
+        "operationId": "listItems",
+        "tags": [
+          "items"
+        ],
+        "summary": "List items",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "description": "ISO-8601 UTC timestamp"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "kind",
+                          "created_at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createItem",
+        "tags": [
+          "items"
+        ],
+        "summary": "Create an item",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "kind": {
+                    "default": "generic",
+                    "type": "string",
+                    "enum": [
+                      "generic",
+                      "pills",
+                      "toothbrush",
+                      "skincare",
+                      "other"
+                    ]
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "kind",
+                    "created_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/items/{id}": {
+      "get": {
+        "operationId": "getItem",
+        "tags": [
+          "items"
+        ],
+        "summary": "Get an item",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "kind",
+                    "created_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateItem",
+        "tags": [
+          "items"
+        ],
+        "summary": "Update an item",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "kind": {
+                    "default": "generic",
+                    "type": "string",
+                    "enum": [
+                      "generic",
+                      "pills",
+                      "toothbrush",
+                      "skincare",
+                      "other"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "kind",
+                    "created_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteItem",
+        "tags": [
+          "items"
+        ],
+        "summary": "Delete an item (and its schedules)",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/devices": {
+      "get": {
+        "operationId": "listDevices",
+        "tags": [
+          "devices"
+        ],
+        "summary": "List devices (pucks)",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "item_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "description": "ISO-8601 UTC timestamp"
+                          },
+                          "last_seen_at": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "ISO-8601 UTC timestamp"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "last_state": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "lifted",
+                                  "set_down"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "last_weight_g": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "online": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "item_id",
+                          "created_at",
+                          "last_seen_at",
+                          "last_state",
+                          "last_weight_g",
+                          "online"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createDevice",
+        "tags": [
+          "devices"
+        ],
+        "summary": "Register a device and mint its token",
+        "description": "The token is returned once. Provision it onto the puck together with the Wi-Fi credentials.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "item_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "item_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    },
+                    "last_seen_at": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO-8601 UTC timestamp"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "last_state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "lifted",
+                            "set_down"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "last_weight_g": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "online": {
+                      "type": "boolean"
+                    },
+                    "token": {
+                      "type": "string",
+                      "description": "Device token. Shown once; flash it onto the puck."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "item_id",
+                    "created_at",
+                    "last_seen_at",
+                    "last_state",
+                    "last_weight_g",
+                    "online",
+                    "token"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/devices/{id}": {
+      "get": {
+        "operationId": "getDevice",
+        "tags": [
+          "devices"
+        ],
+        "summary": "Get a device",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "item_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    },
+                    "last_seen_at": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO-8601 UTC timestamp"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "last_state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "lifted",
+                            "set_down"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "last_weight_g": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "online": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "item_id",
+                    "created_at",
+                    "last_seen_at",
+                    "last_state",
+                    "last_weight_g",
+                    "online"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateDevice",
+        "tags": [
+          "devices"
+        ],
+        "summary": "Rename a device or change the item it watches",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "item_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "item_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    },
+                    "last_seen_at": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO-8601 UTC timestamp"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "last_state": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "lifted",
+                            "set_down"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "last_weight_g": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "online": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "item_id",
+                    "created_at",
+                    "last_seen_at",
+                    "last_state",
+                    "last_weight_g",
+                    "online"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteDevice",
+        "tags": [
+          "devices"
+        ],
+        "summary": "Remove a device",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/devices/{id}/token": {
+      "post": {
+        "operationId": "rotateDeviceToken",
+        "tags": [
+          "devices"
+        ],
+        "summary": "Replace the device token",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string",
+                      "description": "Bearer token. Shown once."
+                    }
+                  },
+                  "required": [
+                    "token"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/schedules": {
+      "get": {
+        "operationId": "listSchedules",
+        "tags": [
+          "schedules"
+        ],
+        "summary": "List schedules",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "item_id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "times": {
+                            "minItems": 1,
+                            "maxItems": 24,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                            },
+                            "description": "Local times of day."
+                          },
+                          "days": {
+                            "default": [
+                              0,
+                              1,
+                              2,
+                              3,
+                              4,
+                              5,
+                              6
+                            ],
+                            "description": "0 = Sunday.",
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 6
+                            }
+                          },
+                          "timezone": {
+                            "default": "UTC",
+                            "type": "string"
+                          },
+                          "enabled": {
+                            "default": true,
+                            "type": "boolean"
+                          },
+                          "lead_minutes": {
+                            "default": 60,
+                            "description": "Proof that arrives up to this many minutes BEFORE the due time still counts.",
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 720
+                          },
+                          "require_return": {
+                            "default": true,
+                            "description": "Item must be lifted and set back down.",
+                            "type": "boolean"
+                          },
+                          "min_weight_decrease_g": {
+                            "default": null,
+                            "description": "If set (pills), the item must come back at least this many grams lighter than before it was lifted.",
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "accept_external_proof": {
+                            "default": true,
+                            "description": "Whether proof posted via POST /v1/proof counts.",
+                            "type": "boolean"
+                          },
+                          "escalation": {
+                            "default": {
+                              "grace_s": 300,
+                              "initial_interval_s": 600,
+                              "factor": 0.7,
+                              "min_interval_s": 60,
+                              "max_duration_s": 21600
+                            },
+                            "type": "object",
+                            "properties": {
+                              "grace_s": {
+                                "default": 300,
+                                "description": "Seconds after the due time before the first notification.",
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 86400
+                              },
+                              "initial_interval_s": {
+                                "default": 600,
+                                "description": "Gap between notification 1 and 2.",
+                                "type": "integer",
+                                "minimum": 10,
+                                "maximum": 86400
+                              },
+                              "factor": {
+                                "default": 0.7,
+                                "description": "Each gap is the previous gap times this factor (1 = constant interval).",
+                                "type": "number",
+                                "minimum": 0.1,
+                                "maximum": 1
+                              },
+                              "min_interval_s": {
+                                "default": 60,
+                                "description": "Floor for the gap.",
+                                "type": "integer",
+                                "minimum": 10,
+                                "maximum": 86400
+                              },
+                              "max_duration_s": {
+                                "default": 21600,
+                                "description": "Give up (session expires) this long after the due time.",
+                                "type": "integer",
+                                "minimum": 60,
+                                "maximum": 604800
+                              }
+                            },
+                            "required": [
+                              "grace_s",
+                              "initial_interval_s",
+                              "factor",
+                              "min_interval_s",
+                              "max_duration_s"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "description": "ISO-8601 UTC timestamp"
+                          },
+                          "next_due_at": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "ISO-8601 UTC timestamp"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "item_id",
+                          "name",
+                          "times",
+                          "days",
+                          "timezone",
+                          "enabled",
+                          "lead_minutes",
+                          "require_return",
+                          "min_weight_decrease_g",
+                          "accept_external_proof",
+                          "escalation",
+                          "id",
+                          "created_at",
+                          "next_due_at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createSchedule",
+        "tags": [
+          "schedules"
+        ],
+        "summary": "Create a schedule",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "item_id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "times": {
+                    "minItems": 1,
+                    "maxItems": 24,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                    },
+                    "description": "Local times of day."
+                  },
+                  "days": {
+                    "default": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6
+                    ],
+                    "description": "0 = Sunday.",
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 6
+                    }
+                  },
+                  "timezone": {
+                    "default": "UTC",
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "lead_minutes": {
+                    "default": 60,
+                    "description": "Proof that arrives up to this many minutes BEFORE the due time still counts.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 720
+                  },
+                  "require_return": {
+                    "default": true,
+                    "description": "Item must be lifted and set back down.",
+                    "type": "boolean"
+                  },
+                  "min_weight_decrease_g": {
+                    "default": null,
+                    "description": "If set (pills), the item must come back at least this many grams lighter than before it was lifted.",
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "accept_external_proof": {
+                    "default": true,
+                    "description": "Whether proof posted via POST /v1/proof counts.",
+                    "type": "boolean"
+                  },
+                  "escalation": {
+                    "default": {
+                      "grace_s": 300,
+                      "initial_interval_s": 600,
+                      "factor": 0.7,
+                      "min_interval_s": 60,
+                      "max_duration_s": 21600
+                    },
+                    "type": "object",
+                    "properties": {
+                      "grace_s": {
+                        "default": 300,
+                        "description": "Seconds after the due time before the first notification.",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 86400
+                      },
+                      "initial_interval_s": {
+                        "default": 600,
+                        "description": "Gap between notification 1 and 2.",
+                        "type": "integer",
+                        "minimum": 10,
+                        "maximum": 86400
+                      },
+                      "factor": {
+                        "default": 0.7,
+                        "description": "Each gap is the previous gap times this factor (1 = constant interval).",
+                        "type": "number",
+                        "minimum": 0.1,
+                        "maximum": 1
+                      },
+                      "min_interval_s": {
+                        "default": 60,
+                        "description": "Floor for the gap.",
+                        "type": "integer",
+                        "minimum": 10,
+                        "maximum": 86400
+                      },
+                      "max_duration_s": {
+                        "default": 21600,
+                        "description": "Give up (session expires) this long after the due time.",
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 604800
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "name",
+                  "times"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item_id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "times": {
+                      "minItems": 1,
+                      "maxItems": 24,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                      },
+                      "description": "Local times of day."
+                    },
+                    "days": {
+                      "default": [
+                        0,
+                        1,
+                        2,
+                        3,
+                        4,
+                        5,
+                        6
+                      ],
+                      "description": "0 = Sunday.",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 6
+                      }
+                    },
+                    "timezone": {
+                      "default": "UTC",
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "default": true,
+                      "type": "boolean"
+                    },
+                    "lead_minutes": {
+                      "default": 60,
+                      "description": "Proof that arrives up to this many minutes BEFORE the due time still counts.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 720
+                    },
+                    "require_return": {
+                      "default": true,
+                      "description": "Item must be lifted and set back down.",
+                      "type": "boolean"
+                    },
+                    "min_weight_decrease_g": {
+                      "default": null,
+                      "description": "If set (pills), the item must come back at least this many grams lighter than before it was lifted.",
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "accept_external_proof": {
+                      "default": true,
+                      "description": "Whether proof posted via POST /v1/proof counts.",
+                      "type": "boolean"
+                    },
+                    "escalation": {
+                      "default": {
+                        "grace_s": 300,
+                        "initial_interval_s": 600,
+                        "factor": 0.7,
+                        "min_interval_s": 60,
+                        "max_duration_s": 21600
+                      },
+                      "type": "object",
+                      "properties": {
+                        "grace_s": {
+                          "default": 300,
+                          "description": "Seconds after the due time before the first notification.",
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 86400
+                        },
+                        "initial_interval_s": {
+                          "default": 600,
+                          "description": "Gap between notification 1 and 2.",
+                          "type": "integer",
+                          "minimum": 10,
+                          "maximum": 86400
+                        },
+                        "factor": {
+                          "default": 0.7,
+                          "description": "Each gap is the previous gap times this factor (1 = constant interval).",
+                          "type": "number",
+                          "minimum": 0.1,
+                          "maximum": 1
+                        },
+                        "min_interval_s": {
+                          "default": 60,
+                          "description": "Floor for the gap.",
+                          "type": "integer",
+                          "minimum": 10,
+                          "maximum": 86400
+                        },
+                        "max_duration_s": {
+                          "default": 21600,
+                          "description": "Give up (session expires) this long after the due time.",
+                          "type": "integer",
+                          "minimum": 60,
+                          "maximum": 604800
+                        }
+                      },
+                      "required": [
+                        "grace_s",
+                        "initial_interval_s",
+                        "factor",
+                        "min_interval_s",
+                        "max_duration_s"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    },
+                    "next_due_at": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO-8601 UTC timestamp"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "item_id",
+                    "name",
+                    "times",
+                    "days",
+                    "timezone",
+                    "enabled",
+                    "lead_minutes",
+                    "require_return",
+                    "min_weight_decrease_g",
+                    "accept_external_proof",
+                    "escalation",
+                    "id",
+                    "created_at",
+                    "next_due_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/schedules/{id}": {
+      "get": {
+        "operationId": "getSchedule",
+        "tags": [
+          "schedules"
+        ],
+        "summary": "Get a schedule",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item_id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "times": {
+                      "minItems": 1,
+                      "maxItems": 24,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                      },
+                      "description": "Local times of day."
+                    },
+                    "days": {
+                      "default": [
+                        0,
+                        1,
+                        2,
+                        3,
+                        4,
+                        5,
+                        6
+                      ],
+                      "description": "0 = Sunday.",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 6
+                      }
+                    },
+                    "timezone": {
+                      "default": "UTC",
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "default": true,
+                      "type": "boolean"
+                    },
+                    "lead_minutes": {
+                      "default": 60,
+                      "description": "Proof that arrives up to this many minutes BEFORE the due time still counts.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 720
+                    },
+                    "require_return": {
+                      "default": true,
+                      "description": "Item must be lifted and set back down.",
+                      "type": "boolean"
+                    },
+                    "min_weight_decrease_g": {
+                      "default": null,
+                      "description": "If set (pills), the item must come back at least this many grams lighter than before it was lifted.",
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "accept_external_proof": {
+                      "default": true,
+                      "description": "Whether proof posted via POST /v1/proof counts.",
+                      "type": "boolean"
+                    },
+                    "escalation": {
+                      "default": {
+                        "grace_s": 300,
+                        "initial_interval_s": 600,
+                        "factor": 0.7,
+                        "min_interval_s": 60,
+                        "max_duration_s": 21600
+                      },
+                      "type": "object",
+                      "properties": {
+                        "grace_s": {
+                          "default": 300,
+                          "description": "Seconds after the due time before the first notification.",
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 86400
+                        },
+                        "initial_interval_s": {
+                          "default": 600,
+                          "description": "Gap between notification 1 and 2.",
+                          "type": "integer",
+                          "minimum": 10,
+                          "maximum": 86400
+                        },
+                        "factor": {
+                          "default": 0.7,
+                          "description": "Each gap is the previous gap times this factor (1 = constant interval).",
+                          "type": "number",
+                          "minimum": 0.1,
+                          "maximum": 1
+                        },
+                        "min_interval_s": {
+                          "default": 60,
+                          "description": "Floor for the gap.",
+                          "type": "integer",
+                          "minimum": 10,
+                          "maximum": 86400
+                        },
+                        "max_duration_s": {
+                          "default": 21600,
+                          "description": "Give up (session expires) this long after the due time.",
+                          "type": "integer",
+                          "minimum": 60,
+                          "maximum": 604800
+                        }
+                      },
+                      "required": [
+                        "grace_s",
+                        "initial_interval_s",
+                        "factor",
+                        "min_interval_s",
+                        "max_duration_s"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    },
+                    "next_due_at": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO-8601 UTC timestamp"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "item_id",
+                    "name",
+                    "times",
+                    "days",
+                    "timezone",
+                    "enabled",
+                    "lead_minutes",
+                    "require_return",
+                    "min_weight_decrease_g",
+                    "accept_external_proof",
+                    "escalation",
+                    "id",
+                    "created_at",
+                    "next_due_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateSchedule",
+        "tags": [
+          "schedules"
+        ],
+        "summary": "Update a schedule",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "times": {
+                    "minItems": 1,
+                    "maxItems": 24,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                    },
+                    "description": "Local times of day."
+                  },
+                  "days": {
+                    "default": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6
+                    ],
+                    "description": "0 = Sunday.",
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 6
+                    }
+                  },
+                  "timezone": {
+                    "default": "UTC",
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "lead_minutes": {
+                    "default": 60,
+                    "description": "Proof that arrives up to this many minutes BEFORE the due time still counts.",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 720
+                  },
+                  "require_return": {
+                    "default": true,
+                    "description": "Item must be lifted and set back down.",
+                    "type": "boolean"
+                  },
+                  "min_weight_decrease_g": {
+                    "default": null,
+                    "description": "If set (pills), the item must come back at least this many grams lighter than before it was lifted.",
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "accept_external_proof": {
+                    "default": true,
+                    "description": "Whether proof posted via POST /v1/proof counts.",
+                    "type": "boolean"
+                  },
+                  "escalation": {
+                    "type": "object",
+                    "properties": {
+                      "grace_s": {
+                        "default": 300,
+                        "description": "Seconds after the due time before the first notification.",
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 86400
+                      },
+                      "initial_interval_s": {
+                        "default": 600,
+                        "description": "Gap between notification 1 and 2.",
+                        "type": "integer",
+                        "minimum": 10,
+                        "maximum": 86400
+                      },
+                      "factor": {
+                        "default": 0.7,
+                        "description": "Each gap is the previous gap times this factor (1 = constant interval).",
+                        "type": "number",
+                        "minimum": 0.1,
+                        "maximum": 1
+                      },
+                      "min_interval_s": {
+                        "default": 60,
+                        "description": "Floor for the gap.",
+                        "type": "integer",
+                        "minimum": 10,
+                        "maximum": 86400
+                      },
+                      "max_duration_s": {
+                        "default": 21600,
+                        "description": "Give up (session expires) this long after the due time.",
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 604800
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item_id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "times": {
+                      "minItems": 1,
+                      "maxItems": 24,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                      },
+                      "description": "Local times of day."
+                    },
+                    "days": {
+                      "default": [
+                        0,
+                        1,
+                        2,
+                        3,
+                        4,
+                        5,
+                        6
+                      ],
+                      "description": "0 = Sunday.",
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 6
+                      }
+                    },
+                    "timezone": {
+                      "default": "UTC",
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "default": true,
+                      "type": "boolean"
+                    },
+                    "lead_minutes": {
+                      "default": 60,
+                      "description": "Proof that arrives up to this many minutes BEFORE the due time still counts.",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 720
+                    },
+                    "require_return": {
+                      "default": true,
+                      "description": "Item must be lifted and set back down.",
+                      "type": "boolean"
+                    },
+                    "min_weight_decrease_g": {
+                      "default": null,
+                      "description": "If set (pills), the item must come back at least this many grams lighter than before it was lifted.",
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "accept_external_proof": {
+                      "default": true,
+                      "description": "Whether proof posted via POST /v1/proof counts.",
+                      "type": "boolean"
+                    },
+                    "escalation": {
+                      "default": {
+                        "grace_s": 300,
+                        "initial_interval_s": 600,
+                        "factor": 0.7,
+                        "min_interval_s": 60,
+                        "max_duration_s": 21600
+                      },
+                      "type": "object",
+                      "properties": {
+                        "grace_s": {
+                          "default": 300,
+                          "description": "Seconds after the due time before the first notification.",
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 86400
+                        },
+                        "initial_interval_s": {
+                          "default": 600,
+                          "description": "Gap between notification 1 and 2.",
+                          "type": "integer",
+                          "minimum": 10,
+                          "maximum": 86400
+                        },
+                        "factor": {
+                          "default": 0.7,
+                          "description": "Each gap is the previous gap times this factor (1 = constant interval).",
+                          "type": "number",
+                          "minimum": 0.1,
+                          "maximum": 1
+                        },
+                        "min_interval_s": {
+                          "default": 60,
+                          "description": "Floor for the gap.",
+                          "type": "integer",
+                          "minimum": 10,
+                          "maximum": 86400
+                        },
+                        "max_duration_s": {
+                          "default": 21600,
+                          "description": "Give up (session expires) this long after the due time.",
+                          "type": "integer",
+                          "minimum": 60,
+                          "maximum": 604800
+                        }
+                      },
+                      "required": [
+                        "grace_s",
+                        "initial_interval_s",
+                        "factor",
+                        "min_interval_s",
+                        "max_duration_s"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    },
+                    "next_due_at": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO-8601 UTC timestamp"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "item_id",
+                    "name",
+                    "times",
+                    "days",
+                    "timezone",
+                    "enabled",
+                    "lead_minutes",
+                    "require_return",
+                    "min_weight_decrease_g",
+                    "accept_external_proof",
+                    "escalation",
+                    "id",
+                    "created_at",
+                    "next_due_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSchedule",
+        "tags": [
+          "schedules"
+        ],
+        "summary": "Delete a schedule",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/proof": {
+      "post": {
+        "operationId": "reportProof",
+        "tags": [
+          "proof"
+        ],
+        "summary": "Report that a task was done (any source)",
+        "description": "For Home Assistant, websites, scripts, AI tools. Resolves open nag sessions of the item immediately.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "item_id": {
+                    "type": "string"
+                  },
+                  "schedule_id": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "default": "api",
+                    "description": "Who is vouching, e.g. \"home-assistant\".",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "occurred_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  "metadata": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "event": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "lifted",
+                            "set_down",
+                            "weight",
+                            "proof"
+                          ]
+                        },
+                        "item_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "device_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "weight_g": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "note": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "occurred_at": {
+                          "type": "string",
+                          "description": "ISO-8601 UTC timestamp"
+                        },
+                        "received_at": {
+                          "type": "string",
+                          "description": "ISO-8601 UTC timestamp"
+                        },
+                        "metadata": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "type",
+                        "item_id",
+                        "device_id",
+                        "weight_g",
+                        "source",
+                        "note",
+                        "occurred_at",
+                        "received_at",
+                        "metadata"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "resolved_sessions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "event",
+                    "resolved_sessions"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/proof-events": {
+      "get": {
+        "operationId": "listProofEvents",
+        "tags": [
+          "proof"
+        ],
+        "summary": "List recorded events (device events and proof), newest first",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "lifted",
+                              "set_down",
+                              "weight",
+                              "proof"
+                            ]
+                          },
+                          "item_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "device_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "weight_g": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "occurred_at": {
+                            "type": "string",
+                            "description": "ISO-8601 UTC timestamp"
+                          },
+                          "received_at": {
+                            "type": "string",
+                            "description": "ISO-8601 UTC timestamp"
+                          },
+                          "metadata": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {}
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "type",
+                          "item_id",
+                          "device_id",
+                          "weight_g",
+                          "source",
+                          "note",
+                          "occurred_at",
+                          "received_at",
+                          "metadata"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/device/events": {
+      "post": {
+        "operationId": "ingestDeviceEvents",
+        "tags": [
+          "device"
+        ],
+        "summary": "Device ingestion: lifted / set_down / weight",
+        "description": "Authenticated with the device token. Accepts batches so an offline puck can upload its backlog.",
+        "security": [
+          {
+            "deviceToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "events": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "lifted",
+                            "set_down",
+                            "weight"
+                          ]
+                        },
+                        "weight_g": {
+                          "type": "number"
+                        },
+                        "occurred_at": {
+                          "description": "Device-side time; lets a puck upload a backlog after being offline.",
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "events"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accepted": {
+                      "type": "number"
+                    },
+                    "server_time": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    },
+                    "resolved_sessions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "accepted",
+                    "server_time",
+                    "resolved_sessions"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/nag-sessions": {
+      "get": {
+        "operationId": "listNagSessions",
+        "tags": [
+          "nag-sessions"
+        ],
+        "summary": "List nag sessions, newest first",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "resolved",
+                "expired"
+              ]
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "schedule_id": {
+                            "type": "string"
+                          },
+                          "item_id": {
+                            "type": "string"
+                          },
+                          "due_at": {
+                            "type": "string",
+                            "description": "ISO-8601 UTC timestamp"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "open",
+                              "resolved",
+                              "expired"
+                            ]
+                          },
+                          "resolution": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "proof",
+                                  "late_proof"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "no_proof",
+                                  "not_returned",
+                                  "weight_unchanged",
+                                  "device_offline"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Why proof has not been accepted yet (as of the last evaluation)."
+                          },
+                          "started_at": {
+                            "type": "string",
+                            "description": "ISO-8601 UTC timestamp"
+                          },
+                          "expires_at": {
+                            "type": "string",
+                            "description": "ISO-8601 UTC timestamp"
+                          },
+                          "notify_count": {
+                            "type": "number"
+                          },
+                          "next_notify_at": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "ISO-8601 UTC timestamp"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolved_at": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "description": "ISO-8601 UTC timestamp"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "resolved_by_event": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "schedule_id",
+                          "item_id",
+                          "due_at",
+                          "status",
+                          "resolution",
+                          "reason",
+                          "started_at",
+                          "expires_at",
+                          "notify_count",
+                          "next_notify_at",
+                          "resolved_at",
+                          "resolved_by_event"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/nag-sessions/{id}": {
+      "get": {
+        "operationId": "getNagSession",
+        "tags": [
+          "nag-sessions"
+        ],
+        "summary": "Get a nag session",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "schedule_id": {
+                      "type": "string"
+                    },
+                    "item_id": {
+                      "type": "string"
+                    },
+                    "due_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "resolved",
+                        "expired"
+                      ]
+                    },
+                    "resolution": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "proof",
+                            "late_proof"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "no_proof",
+                            "not_returned",
+                            "weight_unchanged",
+                            "device_offline"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why proof has not been accepted yet (as of the last evaluation)."
+                    },
+                    "started_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    },
+                    "expires_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    },
+                    "notify_count": {
+                      "type": "number"
+                    },
+                    "next_notify_at": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO-8601 UTC timestamp"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "resolved_at": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "description": "ISO-8601 UTC timestamp"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "resolved_by_event": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "schedule_id",
+                    "item_id",
+                    "due_at",
+                    "status",
+                    "resolution",
+                    "reason",
+                    "started_at",
+                    "expires_at",
+                    "notify_count",
+                    "next_notify_at",
+                    "resolved_at",
+                    "resolved_by_event"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/channels": {
+      "get": {
+        "operationId": "listChannels",
+        "tags": [
+          "channels"
+        ],
+        "summary": "List notification channels",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "config": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "description": "ISO-8601 UTC timestamp"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "type",
+                          "name",
+                          "config",
+                          "enabled",
+                          "created_at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createChannel",
+        "tags": [
+          "channels"
+        ],
+        "summary": "Add a notification channel",
+        "description": "Types shipped: `push` ({expo_push_token}) and `webhook` ({url, secret?, headers?}). Custom types can be registered in code.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Registered channel type, e.g. \"push\" or \"webhook\"."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "config": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "enabled": {
+                    "default": true,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "type",
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "config": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "type",
+                    "name",
+                    "config",
+                    "enabled",
+                    "created_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/channels/{id}": {
+      "patch": {
+        "operationId": "updateChannel",
+        "tags": [
+          "channels"
+        ],
+        "summary": "Update a channel",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "config": {
+                    "default": {},
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {}
+                  },
+                  "enabled": {
+                    "default": true,
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "config": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "type",
+                    "name",
+                    "config",
+                    "enabled",
+                    "created_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteChannel",
+        "tags": [
+          "channels"
+        ],
+        "summary": "Delete a channel",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/channels/{id}/test": {
+      "post": {
+        "operationId": "testChannel",
+        "tags": [
+          "channels"
+        ],
+        "summary": "Send a test notification through a channel",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/webhook-subscriptions": {
+      "get": {
+        "operationId": "listSubscriptions",
+        "tags": [
+          "events"
+        ],
+        "summary": "List event webhook subscriptions",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "events": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "has_secret": {
+                            "type": "boolean"
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "description": "ISO-8601 UTC timestamp"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "url",
+                          "events",
+                          "enabled",
+                          "has_secret",
+                          "created_at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createSubscription",
+        "tags": [
+          "events"
+        ],
+        "summary": "Subscribe a URL to nag events",
+        "description": "Deliveries are POSTed as JSON with `X-Nag-Signature: sha256=<hmac>` when a secret is set.",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "secret": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 200
+                  },
+                  "events": {
+                    "default": [
+                      "nag.started",
+                      "nag.escalated",
+                      "nag.resolved",
+                      "nag.expired",
+                      "proof.received",
+                      "device.offline"
+                    ],
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "nag.started",
+                        "nag.escalated",
+                        "nag.resolved",
+                        "nag.expired",
+                        "proof.received",
+                        "device.offline"
+                      ]
+                    }
+                  },
+                  "enabled": {
+                    "default": true,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "has_secret": {
+                      "type": "boolean"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "url",
+                    "events",
+                    "enabled",
+                    "has_secret",
+                    "created_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/webhook-subscriptions/{id}": {
+      "patch": {
+        "operationId": "updateSubscription",
+        "tags": [
+          "events"
+        ],
+        "summary": "Update a subscription",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "secret": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 200
+                  },
+                  "events": {
+                    "default": [
+                      "nag.started",
+                      "nag.escalated",
+                      "nag.resolved",
+                      "nag.expired",
+                      "proof.received",
+                      "device.offline"
+                    ],
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "nag.started",
+                        "nag.escalated",
+                        "nag.resolved",
+                        "nag.expired",
+                        "proof.received",
+                        "device.offline"
+                      ]
+                    }
+                  },
+                  "enabled": {
+                    "default": true,
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "has_secret": {
+                      "type": "boolean"
+                    },
+                    "created_at": {
+                      "type": "string",
+                      "description": "ISO-8601 UTC timestamp"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "url",
+                    "events",
+                    "enabled",
+                    "has_secret",
+                    "created_at"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSubscription",
+        "tags": [
+          "events"
+        ],
+        "summary": "Delete a subscription",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/events/stream": {
+      "get": {
+        "operationId": "eventStream",
+        "tags": [
+          "events"
+        ],
+        "summary": "Server-sent event stream of nag events",
+        "description": "Each SSE message has `event: <type>` and a JSON `data:` payload (NagEvent).",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stream",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    }
+  }
+}

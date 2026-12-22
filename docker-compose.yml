@@ -1,0 +1,9 @@
+services:
+  nag-backend:
+    build: .
+    ports: ["8787:8787"]
+    env_file: [.env]
+    environment: { NAG_DB_PATH: /data/nag.db }
+    volumes: ["nag-data:/data"]
+    restart: unless-stopped
+volumes: { nag-data: {} }
